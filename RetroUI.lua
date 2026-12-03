@@ -211,10 +211,10 @@ RetroUI.Unloaded = false
 -- Change the file, url, vol or pitch here to pick your own sounds. Use a new file name when you
 -- change the audio, because a valid cached file is not downloaded again.
 RetroUI.SoundFolder = "rnw_sfx"
-local TOGGLE_URL = "https://raw.githubusercontent.com/ussrgrrah-stack/rnw-sounds/main/windows-xp-hardware-insert-44k.ogg"
+local TOGGLE_URL = "https://raw.githubusercontent.com/ussrgrrah-stack/rnw-sounds/main/windows-xp-hardware-insert.mp3"
 local TOGGLE_SOUNDS = {
-    On  = { file = "windows-xp-hardware-insert-44k.ogg", url = TOGGLE_URL, vol = 0.6, pitch = 1.0 },
-    Off = { file = "windows-xp-hardware-insert-44k.ogg", url = TOGGLE_URL, vol = 0.4, pitch = 0.85 },
+    On  = { file = "windows-xp-hardware-insert.mp3", url = TOGGLE_URL, vol = 0.6, pitch = 1.0 },
+    Off = { file = "windows-xp-hardware-insert.mp3", url = TOGGLE_URL, vol = 0.4, pitch = 0.85 },
 }
 
 local function IsAudio(data)
@@ -253,8 +253,12 @@ end
 
 function RetroUI.PlayToggleSound(on)
     local sound = LoadedSounds[on and "On" or "Off"]
-    if not sound then return end
+    if not sound then
+        warn("RetroUI toggle sound is not loaded")
+        return
+    end
     local ok, err = pcall(function() sound.TimePosition = 0; sound:Play() end)
+    print(("RetroUI toggle sound: loaded=%s length=%.2f"):format(tostring(sound.IsLoaded), sound.TimeLength))
     if not ok then warn("RetroUI toggle sound: " .. tostring(err)) end
 end
 table.insert(RetroUI.UnloadCallbacks, function()
