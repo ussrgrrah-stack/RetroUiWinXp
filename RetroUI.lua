@@ -1,6 +1,6 @@
 --========================================================================
 -- RetroUI 1.1.0 - a retro (Win95/98 era) GUI library built entirely from Drawing objects.
--- Nothing here touches the Roblox Instance tree.
+-- Apart from the toggle Sound objects in SoundService, nothing here touches the Roblox Instance tree.
 --
 -- Usage:
 --   local RetroUI = loadstring(game:HttpGet("<raw url>/RetroUI.lua"))()
@@ -206,7 +206,61 @@ RetroUI.Toggles = {}
 RetroUI.Windows = {}
 RetroUI.UnloadCallbacks = {}
 RetroUI.Unloaded = false
-RetroUI.SoundHook = nil -- optional: function(kind) with kind = "ToggleOn" | "ToggleOff"
+
+-- ==================== TOGGLE SOUNDS ====================
+-- Change the file, url, vol or pitch here to pick your own sounds. Use a new file name when you
+-- change the audio, because a valid cached file is not downloaded again.
+RetroUI.SoundFolder = "rnw_sfx"
+local TOGGLE_URL = "https://raw.githubusercontent.com/ussrgrrah-stack/rnw-sounds/main/windows-xp-hardware-insert-44k.ogg"
+local TOGGLE_SOUNDS = {
+    On  = { file = "windows-xp-hardware-insert-44k.ogg", url = TOGGLE_URL, vol = 0.6, pitch = 1.0 },
+    Off = { file = "windows-xp-hardware-insert-44k.ogg", url = TOGGLE_URL, vol = 0.4, pitch = 0.85 },
+}
+
+local function IsAudio(data)
+    if type(data) ~= "string" or #data < 128 then return false end
+    if data:sub(1, 3) == "ID3" or data:sub(1, 4) == "OggS" or data:sub(1, 4) == "RIFF" then return true end
+    local a, b = data:byte(1, 2)
+    return a == 0xFF and b >= 0xE0
+end
+
+local function LoadSound(name, entry)
+    local ok, result = pcall(function()
+        if not isfolder(RetroUI.SoundFolder) then makefolder(RetroUI.SoundFolder) end
+        local path = RetroUI.SoundFolder .. "/" .. entry.file
+        if not (isfile(path) and IsAudio(readfile(path))) then
+            local body = game:HttpGet(entry.url)
+            assert(IsAudio(body), "download is not audio: " .. entry.url)
+            writefile(path, body)
+        end
+        local sound = Instance.new("Sound")
+        sound.Name = "RetroUI_Toggle" .. name
+        sound.SoundId = getcustomasset(path)
+        sound.Volume = entry.vol
+        sound.PlaybackSpeed = entry.pitch
+        sound.Parent = game:GetService("SoundService")
+        return sound
+    end)
+    if ok then return result end
+    warn("RetroUI toggle sound " .. name .. " failed: " .. tostring(result))
+    return nil
+end
+
+local LoadedSounds = {}
+for name, entry in pairs(TOGGLE_SOUNDS) do
+    LoadedSounds[name] = LoadSound(name, entry)
+end
+
+function RetroUI.PlayToggleSound(on)
+    local sound = LoadedSounds[on and "On" or "Off"]
+    if not sound then return end
+    local ok, err = pcall(function() sound.TimePosition = 0; sound:Play() end)
+    if not ok then warn("RetroUI toggle sound: " .. tostring(err)) end
+end
+table.insert(RetroUI.UnloadCallbacks, function()
+    for _, sound in pairs(LoadedSounds) do sound:Destroy() end
+end)
+-- ================== END TOGGLE SOUNDS ==================
 
 local Window = {}
 Window.__index = Window
@@ -1288,8 +1342,7 @@ function RetroUI.Toggle:SetValue(v)
     self.Value = v
     self:_SyncVisual()
     if v then self:_Flash() end
-    local hook = RetroUI.SoundHook
-    if hook then pcall(hook, v and "ToggleOn" or "ToggleOff") end
+    RetroUI.PlayToggleSound(v)
     if self.Callback then pcall(self.Callback, v) end
 end
 
