@@ -208,13 +208,12 @@ RetroUI.UnloadCallbacks = {}
 RetroUI.Unloaded = false
 
 -- ==================== TOGGLE SOUNDS ====================
--- Change the file, url, vol or pitch here to pick your own sounds. Use a new file name when you
--- change the audio, because a valid cached file is not downloaded again.
+-- Change the url, vol or pitch here to pick your own sounds.
 RetroUI.SoundFolder = "rnw_sfx"
 local TOGGLE_URL = "https://raw.githubusercontent.com/ussrgrrah-stack/rnw-sounds/main/windows-xp-hardware-insert.mp3"
 local TOGGLE_SOUNDS = {
-    On  = { file = "windows-xp-hardware-insert.mp3", url = TOGGLE_URL, vol = 0.6, pitch = 1.0 },
-    Off = { file = "windows-xp-hardware-insert.mp3", url = TOGGLE_URL, vol = 0.4, pitch = 0.85 },
+    On  = { vol = 0.6, pitch = 1.0 },
+    Off = { vol = 0.4, pitch = 0.85 },
 }
 
 local function IsAudio(data)
@@ -224,31 +223,49 @@ local function IsAudio(data)
     return a == 0xFF and b >= 0xE0
 end
 
-local function LoadSound(name, entry)
-    local ok, result = pcall(function()
+-- getcustomasset can refuse a file ("Failed to publish asset file"), so each attempt writes a
+-- fresh download under a name not used before. One asset id is shared by both sounds.
+local function LoadToggleAsset()
+    local okGet, body = pcall(function() return game:HttpGet(TOGGLE_URL) end)
+    if not okGet or not IsAudio(body) then
+        warn("RetroUI toggle sound: download failed: " .. (okGet and "not audio" or tostring(body)))
+        return nil
+    end
+    pcall(function()
         if not isfolder(RetroUI.SoundFolder) then makefolder(RetroUI.SoundFolder) end
-        local path = RetroUI.SoundFolder .. "/" .. entry.file
-        if not (isfile(path) and IsAudio(readfile(path))) then
-            local body = game:HttpGet(entry.url)
-            assert(IsAudio(body), "download is not audio: " .. entry.url)
-            writefile(path, body)
-        end
-        local sound = Instance.new("Sound")
-        sound.Name = "RetroUI_Toggle" .. name
-        sound.SoundId = getcustomasset(path)
-        sound.Volume = entry.vol
-        sound.PlaybackSpeed = entry.pitch
-        sound.Parent = game:GetService("SoundService")
-        return sound
     end)
-    if ok then return result end
-    warn("RetroUI toggle sound " .. name .. " failed: " .. tostring(result))
+    local stamp = tostring(math.floor(os.clock() * 1000)) .. tostring(math.random(1000, 9999))
+    local paths = {
+        RetroUI.SoundFolder .. "/toggle" .. stamp .. ".mp3",
+        "rnwtoggle" .. stamp .. ".mp3",
+    }
+    for _, path in ipairs(paths) do
+        local ok, result = pcall(function()
+            writefile(path, body)
+            task.wait(0.2)
+            return getcustomasset(path)
+        end)
+        if ok and result then
+            print(("RetroUI toggle sound: asset ready from %s (%d bytes)"):format(path, #body))
+            return result
+        end
+        warn(("RetroUI toggle sound: %s (%d bytes) failed: %s"):format(path, #body, tostring(result)))
+    end
     return nil
 end
 
 local LoadedSounds = {}
-for name, entry in pairs(TOGGLE_SOUNDS) do
-    LoadedSounds[name] = LoadSound(name, entry)
+local toggleAsset = LoadToggleAsset()
+if toggleAsset then
+    for name, entry in pairs(TOGGLE_SOUNDS) do
+        local sound = Instance.new("Sound")
+        sound.Name = "RetroUI_Toggle" .. name
+        sound.SoundId = toggleAsset
+        sound.Volume = entry.vol
+        sound.PlaybackSpeed = entry.pitch
+        sound.Parent = game:GetService("SoundService")
+        LoadedSounds[name] = sound
+    end
 end
 
 function RetroUI.PlayToggleSound(on)
